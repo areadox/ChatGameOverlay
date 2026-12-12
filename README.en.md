@@ -146,6 +146,12 @@ Releases are only created on explicit request, in one of these ways:
 - **By commit:** bump the version in `Cargo.toml` and push a commit to `main` whose first line is `Release vX.Y.Z` (matching the version). The remaining lines of the commit message become the release text. The workflow builds, creates the tag and attaches the files.
 - **By tag:** create a new tag such as `v0.0.5` in the browser under *Releases → Draft a new release*, or push it with `git push origin v0.0.5`.
 
+## License
+
+Copyright (C) 2026 areadox
+
+ChatGameOverlay is free software: you can redistribute and/or modify it under the terms of the **GNU General Public License, version 3** or (at your option) any later version. It comes without any warranty. See [LICENSE](LICENSE) for the full text.
+
 ## Known limitations
 
 - Animated emotes appear as still images.
