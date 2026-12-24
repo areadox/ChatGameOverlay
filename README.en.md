@@ -146,6 +146,10 @@ Releases are only created on explicit request, in one of these ways:
 - **By commit:** bump the version in `Cargo.toml` and push a commit to `main` whose first line is `Release vX.Y.Z` (matching the version). The remaining lines of the commit message become the release text. The workflow builds, creates the tag and attaches the files.
 - **By tag:** create a new tag such as `v0.0.5` in the browser under *Releases → Draft a new release*, or push it with `git push origin v0.0.5`.
 
+## Support
+
+If the program helps you, I'd appreciate a coffee: [ko-fi.com/areadox](https://ko-fi.com/areadox) – voluntary, no strings attached.
+
 ## License
 
 Copyright (C) 2026 areadox
