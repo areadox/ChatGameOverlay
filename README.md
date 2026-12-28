@@ -10,6 +10,7 @@ Zeigt den Twitch-Chat eines Kanals als **durchsichtiges Fenster immer im Vorderg
 - **Mit Twitch anmelden** und direkt aus dem Overlay schreiben, auch per Hotkey mitten im Spiel
 - Kopieren und Einfügen mit Strg+C/V und Rechtsklick-Menü; Rechtsklick auf Nachrichten zum Kopieren
 - **Kanalpunkte:** Einlösungen deiner Zuschauer und „Nachricht hervorheben“ erscheinen farbig hervorgehoben im Chat
+- **YouTube- und Kick-Chat** im selben Fenster, wenn du den [Simulat-Streamer](https://github.com/areadox/simulat-streamer) benutzt
 - Randloses, transparentes Fenster, immer im Vordergrund
 - **Fixier-Modus:** Mausklicks gehen durch das Overlay ins Spiel
 - Globale Hotkeys, die auch funktionieren, während das Spiel den Fokus hat
@@ -74,6 +75,16 @@ In den Einstellungen unter **Kanalpunkte**: Einlösungen und Hervorhebungen einz
 - Ohne Anmeldung oder in fremden Kanälen erscheinen nur Belohnungen mit Texteingabe (die stehen ohnehin im Chat) und „Nachricht hervorheben“.
 - Wer sich mit Version 0.0.7 angemeldet hat, muss sich **einmal neu anmelden**, weil die Kanalpunkte eine zusätzliche Berechtigung brauchen. Das Einstellungsfenster bietet dafür einen Knopf **Neu anmelden**.
 
+### YouTube und Kick über den Simulat-Streamer
+
+Wer den eigenen Server [Simulat-Streamer](https://github.com/areadox/simulat-streamer) benutzt, sieht im Overlay auch den Chat von YouTube und Kick, den der Server sammelt. Ohne Server läuft alles wie bisher: Der Twitch-Chat kommt immer direkt von Twitch.
+
+1. In den Einstellungen unter **YouTube und Kick** den Haken **Chat vom Simulat-Streamer holen** setzen.
+2. **Adresse** des Servers eintragen, z. B. `192.168.0.49:8080` (ohne Angabe gilt Port 8080). Bei mehreren Benutzern auf dem Server gehört der Name dazu: `192.168.0.49:8080/u/name`.
+3. Falls auf dem Server ein Overlay-Passwort gesetzt ist, dieses eintragen und auf **Mit Server verbinden** klicken.
+
+Nachrichten von YouTube tragen ein rotes **▶**, die von Kick ein grünes **K**. Super Chats und Kick-Kanalpunkte erscheinen im farbigen Kasten. Beide Plattformen lassen sich einzeln abschalten. Schreiben geht aus dem Overlay weiterhin nur in den Twitch-Chat.
+
 ### Kopieren und Einfügen
 
 In allen Eingabefeldern funktionieren **Strg + C / X / V / A** und ein **Rechtsklick-Menü** mit *Ausschneiden*, *Kopieren*, *Einfügen* und *Alles auswählen*. Ein Rechtsklick auf eine Chatnachricht (im Bearbeiten-Modus) bietet *Nachricht kopieren*, *Name kopieren* und *Name und Nachricht kopieren*.
@@ -115,7 +126,7 @@ Dafür muss das Programm in seinem eigenen Ordner Schreibrechte haben. Beim Inst
 - Windows: `%APPDATA%\chat-game-overlay\data\app.ron`
 - Linux: `~/.local/share/chat-game-overlay/app.ron`
 
-Dort liegt auch die Twitch-Anmeldung (Zugangs-Token). Wer sich abmeldet, entfernt sie wieder.
+Dort liegen auch die Twitch-Anmeldung (Zugangs-Token) und das Overlay-Passwort des Simulat-Streamers, beides unverschlüsselt. Wer sich bei Twitch abmeldet, entfernt das Token wieder.
 
 ## Selbst bauen
 
@@ -160,6 +171,9 @@ Copyright (C) 2026 areadox
 ChatGameOverlay ist freie Software: Sie dürfen es unter den Bedingungen der **GNU General Public License, Version 3** oder (nach Ihrer Wahl) jeder späteren Version weitergeben und verändern – auch gewerblich. Wer eine veränderte Version weitergibt, muss deren Quellcode ebenfalls unter der GPL offenlegen. ChatGameOverlay wird ohne jede Gewährleistung bereitgestellt. Den vollständigen Text finden Sie in [LICENSE](LICENSE).
 
 ## Änderungen
+
+### 0.0.12
+- **YouTube- und Kick-Chat** im Overlay, über den eigenen Server [Simulat-Streamer](https://github.com/areadox/simulat-streamer) (Einstellungen → *YouTube und Kick*). Ohne Server bleibt alles wie bisher.
 
 ### 0.0.11
 - Knopf **📌 In den Vordergrund holen** (obere Leiste, Einstellungen, Tray-Menü, Strg + Umschalt + F12) für den Fall, dass sich ein Spiel vor das Chatfenster schiebt.

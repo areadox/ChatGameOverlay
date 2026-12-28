@@ -15,8 +15,18 @@ use eframe::egui::{Color32, Context};
 
 const SERVER: &str = "irc.chat.twitch.tv:6667";
 
+/// Woher eine Nachricht kommt
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Platform {
+    Twitch,
+    /// über den Simulat-Streamer (siehe `server`)
+    YouTube,
+    Kick,
+}
+
 #[derive(Clone, Debug)]
 pub struct ChatMessage {
+    pub platform: Platform,
     pub id: String,
     pub user_login: String,
     pub display_name: String,
@@ -30,7 +40,7 @@ pub struct ChatMessage {
     /// Chatnachricht, die zu einer eigenen Kanalpunkte-Belohnung gehört (Texteingabe)
     pub reward_id: Option<String>,
     pub badges: Vec<Badge>,
-    /// Twitch-Emotes im Text (Zeichenpositionen)
+    /// Emotes der Plattform im Text (Zeichenpositionen)
     pub emotes: Vec<EmoteSpan>,
     /// `emotes` stammt von Twitch (Chatnachricht) – dann keine Twitch-Emotes über den Namen raten
     pub emotes_from_twitch: bool,
@@ -52,6 +62,8 @@ pub enum Highlight {
     Reward { title: String, cost: u64 },
     /// „Nachricht hervorheben“ über Kanalpunkte
     Highlighted,
+    /// bezahlte Nachricht (YouTube Super Chat/Sticker), `amount` fertig formatiert
+    Paid { amount: String },
 }
 
 /// Abzeichen wie im Twitch-Tag `badges`, z. B. `subscriber/12` oder `moderator/1`
@@ -259,6 +271,7 @@ fn parse_line(raw: &str) -> Option<ChatEvent> {
             let reward_id = tag("custom-reward-id").filter(|r| !r.is_empty());
             let emotes = parse_emotes(&tag("emotes").unwrap_or_default(), text.chars().count());
             Some(ChatEvent::Message(ChatMessage {
+                platform: Platform::Twitch,
                 id: tag("id").unwrap_or_default(),
                 user_login: login,
                 display_name,

@@ -10,6 +10,7 @@ Shows a channel's Twitch chat as a **transparent, always-on-top window** – rig
 - **Log in with Twitch** and write right from the overlay, even via hotkey in the middle of a game
 - Copy and paste with Ctrl+C/V and a right-click menu; right-click messages to copy them
 - **Channel points:** your viewers' redemptions and “Highlight my message” show up highlighted in color in the chat
+- **YouTube and Kick chat** in the same window if you use [Simulat-Streamer](https://github.com/areadox/simulat-streamer)
 - Borderless, transparent, always-on-top window
 - **Lock mode:** mouse clicks go through the overlay into the game
 - Global hotkeys that work while the game has focus
@@ -74,6 +75,16 @@ In the settings under **Channel points**: turn redemptions and highlights on or 
 - Without logging in, or in other channels, only rewards with text input (they're in the chat anyway) and “Highlight my message” show up.
 - If you logged in with version 0.0.7, **log in again once**, because channel points need an additional permission. The settings window offers a **Log in again** button for this.
 
+### YouTube and Kick via Simulat-Streamer
+
+If you run your own [Simulat-Streamer](https://github.com/areadox/simulat-streamer) server, the overlay also shows the YouTube and Kick chat the server collects. Without a server everything works as before: Twitch chat always comes straight from Twitch.
+
+1. In the settings under **YouTube and Kick**, tick **Get chat from Simulat-Streamer**.
+2. Enter the server's **address**, e.g. `192.168.0.49:8080` (port 8080 is used if you leave it out). If the server has several users, add the name: `192.168.0.49:8080/u/name`.
+3. If the server has an overlay password, enter it and click **Connect to server**.
+
+YouTube messages carry a red **▶**, Kick messages a green **K**. Super Chats and Kick channel points appear in the colored box. Each platform can be turned off separately. Writing from the overlay still goes to Twitch chat only.
+
 ### Copy and paste
 
 All input fields support **Ctrl + C / X / V / A** and a **right-click menu** with *Cut*, *Copy*, *Paste* and *Select all*. Right-clicking a chat message (in edit mode) offers *Copy message*, *Copy name* and *Copy name and message*.
@@ -119,7 +130,7 @@ This requires write access to the program's own folder. With the installer that'
 - Windows: `%APPDATA%\chat-game-overlay\data\app.ron`
 - Linux: `~/.local/share/chat-game-overlay/app.ron`
 
-The Twitch login (access token) is stored there too. Logging out removes it.
+The Twitch login (access token) and the Simulat-Streamer overlay password are stored there too, both unencrypted. Logging out of Twitch removes the token.
 
 ## Building
 

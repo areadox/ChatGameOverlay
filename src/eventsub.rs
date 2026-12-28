@@ -17,7 +17,7 @@ use tungstenite::stream::MaybeTlsStream;
 use tungstenite::{Message, WebSocket};
 
 use crate::auth::CLIENT_ID;
-use crate::irc::{ChatEvent, ChatMessage, Highlight, color_for};
+use crate::irc::{ChatEvent, ChatMessage, Highlight, Platform, color_for};
 
 const WS_URL: &str = "wss://eventsub.wss.twitch.tv/ws";
 const SUBSCRIBE_URL: &str = "https://api.twitch.tv/helix/eventsub/subscriptions";
@@ -302,6 +302,7 @@ fn to_message(msg: &Envelope) -> Option<ChatMessage> {
     };
     let name = if ev.user_name.is_empty() { ev.user_login.clone() } else { ev.user_name.clone() };
     Some(ChatMessage {
+        platform: Platform::Twitch,
         id: ev.id.clone(),
         user_login: ev.user_login.clone(),
         display_name: name,
