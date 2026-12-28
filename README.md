@@ -174,6 +174,9 @@ ChatGameOverlay ist freie Software: Sie dürfen es unter den Bedingungen der **G
 
 ## Änderungen
 
+### 0.0.13
+- **Einstellungen im Server ändern:** Bist du mit dem Simulat-Streamer verbunden, stehen die Einstellungen dort unter *Dienste → ChatGameOverlay*. Twitch-Anmeldung und Server-Verbindung bleiben im Programm.
+
 ### 0.0.12
 - **YouTube- und Kick-Chat** im Overlay, über den eigenen Server [Simulat-Streamer](https://github.com/areadox/simulat-streamer) (Einstellungen → *YouTube und Kick*). Ohne Server bleibt alles wie bisher.
 
