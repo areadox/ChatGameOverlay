@@ -9,6 +9,7 @@ mod i18n;
 mod images;
 mod irc;
 mod render;
+mod server;
 mod thirdparty;
 mod tray;
 mod update;
@@ -31,7 +32,8 @@ use serde::{Deserialize, Serialize};
 use auth::{Auth, AuthState};
 use eventsub::EsStatus;
 use i18n::Lang;
-use irc::{Badge, ChatEvent, ChatMessage, Highlight, Status};
+use irc::{Badge, ChatEvent, ChatMessage, Highlight, Platform, Status};
+use server::{SrvError, SrvEvent, SrvStatus};
 use update::UpdateState;
 
 const APP_NAME: &str = "ChatGameOverlay";
@@ -66,6 +68,12 @@ struct Config {
     emote_images: bool,
     /// Emotes von BetterTTV, FrankerFaceZ und 7TV
     third_party_emotes: bool,
+    /// YouTube- und Kick-Chat vom Simulat-Streamer holen
+    server_on: bool,
+    server_address: String,
+    server_password: String,
+    show_youtube: bool,
+    show_kick: bool,
 }
 
 impl Default for Config {
@@ -87,6 +95,11 @@ impl Default for Config {
             highlight_color: [145, 70, 255],
             emote_images: true,
             third_party_emotes: true,
+            server_on: false,
+            server_address: String::new(),
+            server_password: String::new(),
+            show_youtube: true,
+            show_kick: true,
         }
     }
 }
@@ -142,6 +155,11 @@ struct OverlayApp {
     es_status: Option<EsStatus>,
     /// Beenden angefordert (nach Update); Sicherheitsnetz, falls das Fenster nicht schließt
     quitting: Option<Instant>,
+
+    /// Verbindung zum Simulat-Streamer: eigene Kanäle, damit ein Kanalwechsel bei Twitch sie nicht stört
+    srv_rx: Receiver<SrvEvent>,
+    srv_stop: Arc<AtomicBool>,
+    srv_status: Option<SrvStatus>,
 
     /// geladene Emote- und Abzeichen-Bilder
     images: images::Images,
@@ -214,6 +232,9 @@ impl OverlayApp {
             write_return: None,
             es_status: None,
             quitting: None,
+            srv_rx: mpsc::channel().1,
+            srv_stop: Default::default(),
+            srv_status: None,
             images: images::Images::new(cc.egui_ctx.clone()),
             assets: Default::default(),
             assets_gen: None,
@@ -221,6 +242,7 @@ impl OverlayApp {
         if !app.cfg.channel.trim().is_empty() {
             app.connect(&cc.egui_ctx, false);
         }
+        app.connect_server(&cc.egui_ctx);
         // globale Emotes von BTTV/FFZ/7TV (ohne Anmeldung)
         thirdparty::fetch_global(app.assets.clone(), cc.egui_ctx.clone());
         if app.cfg.auto_update_check {
@@ -276,6 +298,26 @@ impl OverlayApp {
         }
     }
 
+    /// Verbindung zum Simulat-Streamer (neu) aufbauen oder beenden, je nach Einstellung
+    fn connect_server(&mut self, ctx: &egui::Context) {
+        self.srv_stop.store(true, Ordering::Relaxed);
+        let (tx, rx) = mpsc::channel();
+        self.srv_rx = rx;
+        self.srv_status = None;
+        if !self.cfg.server_on || self.cfg.server_address.trim().is_empty() {
+            return;
+        }
+        self.srv_stop = Arc::new(AtomicBool::new(false));
+        self.srv_status = Some(SrvStatus::Connecting);
+        server::spawn(
+            self.cfg.server_address.clone(),
+            self.cfg.server_password.clone(),
+            tx,
+            ctx.clone(),
+            self.srv_stop.clone(),
+        );
+    }
+
     fn push_message(&mut self, m: ChatMessage) {
         self.messages.push_back(m);
         while self.messages.len() > self.cfg.max_messages.max(10) {
@@ -286,7 +328,8 @@ impl OverlayApp {
     /// Neue Nachricht aus Chat oder EventSub einsortieren
     fn incoming(&mut self, mut m: ChatMessage) {
         // Emote-Namen merken, damit sie auch in eigenen Nachrichten als Bild erscheinen
-        if !m.emotes.is_empty()
+        if m.platform == Platform::Twitch
+            && !m.emotes.is_empty()
             && let Ok(mut a) = self.assets.lock()
         {
             let chars: Vec<char> = m.text.chars().collect();
@@ -317,6 +360,7 @@ impl OverlayApp {
     fn push_preview(&mut self) {
         let l = self.cfg.language;
         let mk = |name: &str, text: &str, hl: Option<Highlight>| ChatMessage {
+            platform: Platform::Twitch,
             id: String::new(),
             user_login: name.to_lowercase(),
             display_name: name.to_string(),
@@ -376,6 +420,7 @@ impl OverlayApp {
 
     fn push_system(&mut self, text: String) {
         self.push_message(ChatMessage {
+            platform: Platform::Twitch,
             id: String::new(),
             user_login: String::new(),
             display_name: String::new(),
@@ -398,7 +443,7 @@ impl OverlayApp {
                 ChatEvent::Message(m) => self.incoming(m),
                 ChatEvent::Delete(id) => self.messages.retain(|m| m.id != id),
                 ChatEvent::ClearUser(Some(user)) => self.messages.retain(|m| m.user_login != user),
-                ChatEvent::ClearUser(None) => self.messages.clear(),
+                ChatEvent::ClearUser(None) => self.messages.retain(|m| m.platform != Platform::Twitch),
                 ChatEvent::Status(s) => self.status = s,
                 ChatEvent::OwnState { display_name, color, badges } => {
                     self.own = Some((display_name, color, badges));
@@ -420,6 +465,23 @@ impl OverlayApp {
                         assets::fetch_channel(token, id, self.assets.clone(), ctx.clone());
                     }
                 }
+            }
+        }
+        while let Ok(ev) = self.srv_rx.try_recv() {
+            match ev {
+                SrvEvent::Status(s) => self.srv_status = Some(s),
+                SrvEvent::Message(m) => {
+                    let show = match m.platform {
+                        Platform::YouTube => self.cfg.show_youtube,
+                        Platform::Kick => self.cfg.show_kick,
+                        Platform::Twitch => true,
+                    };
+                    if show {
+                        self.incoming(m);
+                    }
+                }
+                SrvEvent::Delete(id) => self.messages.retain(|m| m.id != id),
+                SrvEvent::ClearUser(user) => self.messages.retain(|m| m.user_login != user),
             }
         }
         while let Ok(ev) = GlobalHotKeyEvent::receiver().try_recv() {
@@ -510,6 +572,7 @@ impl OverlayApp {
             None => (login.clone(), irc::color_for(&login), Vec::new()),
         };
         self.push_message(ChatMessage {
+            platform: Platform::Twitch,
             id: String::new(),
             user_login: login,
             display_name: name,
@@ -834,6 +897,9 @@ impl OverlayApp {
                 self.account_section(ui);
                 ui.add_space(4.0);
                 ui.separator();
+                self.server_section(ui);
+                ui.add_space(4.0);
+                ui.separator();
                 self.channel_points_section(ui);
                 ui.add_space(4.0);
                 ui.separator();
@@ -946,6 +1012,103 @@ impl OverlayApp {
                     }
                 });
             });
+    }
+
+    fn server_section(&mut self, ui: &mut egui::Ui) {
+        let l = self.cfg.language;
+        let ok = Color32::from_rgb(60, 200, 90);
+        let warn = Color32::from_rgb(230, 120, 80);
+        ui.label(egui::RichText::new(l.t("YouTube und Kick:", "YouTube and Kick:")).strong());
+        let mut apply = ui
+            .checkbox(
+                &mut self.cfg.server_on,
+                l.t("Chat vom Simulat-Streamer holen", "Get chat from Simulat-Streamer"),
+            )
+            .changed();
+        if !self.cfg.server_on {
+            ui.label(
+                egui::RichText::new(l.t(
+                    "Dein Simulat-Streamer-Server sammelt den Chat von YouTube und Kick. Twitch geht immer auch ohne ihn.",
+                    "Your Simulat-Streamer server collects the YouTube and Kick chat. Twitch always works without it.",
+                ))
+                .weak(),
+            );
+        } else {
+            let mut enter = false;
+            ui.horizontal(|ui| {
+                ui.label(l.t("Adresse:", "Address:"));
+                enter |= widgets::text_field(
+                    ui,
+                    &mut self.cfg.server_address,
+                    |e| e.hint_text("192.168.0.49:8080").desired_width(200.0),
+                    l,
+                )
+                .submitted;
+            });
+            ui.horizontal(|ui| {
+                ui.label(l.t("Passwort:", "Password:"));
+                enter |= widgets::text_field(
+                    ui,
+                    &mut self.cfg.server_password,
+                    |e| {
+                        e.password(true)
+                            .hint_text(l.t("Overlay-Passwort, falls gesetzt", "overlay password, if set"))
+                            .desired_width(200.0)
+                    },
+                    l,
+                )
+                .submitted;
+            });
+            apply |= ui.button(l.t("Mit Server verbinden", "Connect to server")).clicked() || enter;
+            match &self.srv_status {
+                None => {}
+                Some(SrvStatus::Connecting) => {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label(l.t("Verbinde mit dem Server …", "Connecting to the server …"));
+                    });
+                }
+                Some(SrvStatus::Connected { name }) => {
+                    ui.colored_label(ok, format!("✔ {} {name}", l.t("Verbunden mit", "Connected to")));
+                }
+                Some(SrvStatus::Failed(e)) => {
+                    let (text, detail) = match e {
+                        SrvError::BadAddress => (l.t("Die Adresse ist ungültig.", "The address is invalid."), ""),
+                        SrvError::PasswordMissing => (
+                            l.t("Der Server verlangt das Overlay-Passwort.", "The server requires the overlay password."),
+                            "",
+                        ),
+                        SrvError::PasswordWrong => {
+                            (l.t("Das Passwort stimmt nicht.", "The password is wrong."), "")
+                        }
+                        SrvError::Unreachable(d) => (
+                            l.t("Server nicht erreichbar – neuer Versuch läuft …", "Server unreachable – retrying …"),
+                            d.as_str(),
+                        ),
+                        SrvError::Protocol(d) => (
+                            l.t("Fehler bei der Verbindung – neuer Versuch läuft …", "Connection error – retrying …"),
+                            d.as_str(),
+                        ),
+                        SrvError::Closed => (
+                            l.t("Verbindung getrennt – neuer Versuch läuft …", "Disconnected – retrying …"),
+                            "",
+                        ),
+                    };
+                    ui.colored_label(warn, text);
+                    if !detail.is_empty() {
+                        ui.label(egui::RichText::new(detail).weak());
+                    }
+                }
+            }
+            ui.horizontal(|ui| {
+                ui.checkbox(&mut self.cfg.show_youtube, "YouTube");
+                ui.checkbox(&mut self.cfg.show_kick, "Kick");
+            });
+        }
+        if apply {
+            let ctx = ui.ctx().clone();
+            self.connect_server(&ctx);
+        }
     }
 
     fn channel_points_section(&mut self, ui: &mut egui::Ui) {
@@ -1199,7 +1362,7 @@ impl OverlayApp {
         let messages = &self.messages;
         let images = &mut self.images;
         let assets_lock = self.assets.clone();
-        let empty_hint = if self.connected_channel.is_empty() {
+        let empty_hint = if self.connected_channel.is_empty() && self.srv_status.is_none() {
             l.t("Kein Kanal eingestellt – ⚙ öffnen.", "No channel set – open ⚙.")
         } else {
             l.t("Warte auf Nachrichten …", "Waiting for messages …")
@@ -1231,6 +1394,7 @@ impl OverlayApp {
                     let boxed = match &m.highlight {
                         Some(Highlight::Reward { .. }) => show_red,
                         Some(Highlight::Highlighted) => mark_hl,
+                        Some(Highlight::Paid { .. }) => true,
                         None => false,
                     };
                     let (pad, bar) = if boxed { (6.0, 3.0) } else { (0.0, 0.0) };

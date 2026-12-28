@@ -124,6 +124,11 @@ fn decode(bytes: &[u8]) -> Option<ColorImage> {
     ))
 }
 
+/// Adresse eines Kick-Emotes
+pub fn kick_emote_url(id: &str) -> String {
+    format!("https://files.kick.com/emotes/{id}/fullsize")
+}
+
 /// Adresse eines Twitch-Emotes (statische PNG-Variante, doppelte Größe)
 pub fn emote_url(id: &str) -> String {
     format!("https://static-cdn.jtvnw.net/emoticons/v2/{id}/static/dark/2.0")

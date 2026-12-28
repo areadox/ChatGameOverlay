@@ -10,8 +10,8 @@ use eframe::egui::{self, Color32, FontId, Galley, TextFormat, Vec2, text::Layout
 
 use crate::assets::Assets;
 use crate::i18n::Lang;
-use crate::images::{Images, emote_url};
-use crate::irc::{Badge, ChatMessage, EmoteSpan, Highlight};
+use crate::images::{Images, emote_url, kick_emote_url};
+use crate::irc::{Badge, ChatMessage, EmoteSpan, Highlight, Platform};
 
 pub enum Atom {
     Text(String, TextFormat),
@@ -123,6 +123,19 @@ pub fn atoms(m: &ChatMessage, o: &Options, assets: &Assets) -> Vec<Atom> {
 
     let name_fmt = fmt(font.clone(), readable(m.color));
 
+    if let Some((sym, col)) = platform_symbol(m.platform) {
+        out.push(Atom::Text(format!("{sym} "), fmt(font.clone(), col)));
+    }
+    if let Some(Highlight::Paid { amount }) = &m.highlight {
+        out.push(Atom::Text(m.display_name.clone(), name_fmt));
+        out.push(Atom::Text(format!("  · {amount}"), fmt(font, Color32::from_rgb(255, 210, 90))));
+        if !m.text.is_empty() {
+            out.push(Atom::Newline);
+            push_text(&mut out, m, &white, o, assets);
+        }
+        return out;
+    }
+
     if let Some(Highlight::Reward { title, cost }) = &m.highlight {
         let small = FontId::proportional(size * 0.92);
         let gold = Color32::from_rgb(255, 210, 90);
@@ -194,6 +207,15 @@ pub fn atoms(m: &ChatMessage, o: &Options, assets: &Assets) -> Vec<Atom> {
     out
 }
 
+/// Kennzeichen vor Nachrichten, die nicht von Twitch kommen
+fn platform_symbol(p: Platform) -> Option<(&'static str, Color32)> {
+    match p {
+        Platform::Twitch => None,
+        Platform::YouTube => Some(("▶", Color32::from_rgb(255, 60, 60))),
+        Platform::Kick => Some(("K", Color32::from_rgb(83, 252, 24))),
+    }
+}
+
 /// Ersatzsymbol, solange es kein Bild gibt (nicht angemeldet)
 fn badge_symbol(b: &Badge) -> Option<(&'static str, Color32)> {
     Some(match b.set.as_str() {
@@ -220,7 +242,7 @@ fn push_text(out: &mut Vec<Atom>, m: &ChatMessage, f: &TextFormat, o: &Options, 
         return;
     }
     let chars: Vec<char> = text.chars().collect();
-    let spans = emote_spans(&chars, &m.emotes, !m.emotes_from_twitch, o.third_party, assets);
+    let spans = emote_spans(&chars, m.platform, &m.emotes, !m.emotes_from_twitch, o.third_party, assets);
     let h = (o.size * 1.75).round();
     let mut pos = 0;
     for s in spans {
@@ -236,15 +258,19 @@ fn push_text(out: &mut Vec<Atom>, m: &ChatMessage, f: &TextFormat, o: &Options, 
 
 fn emote_spans(
     chars: &[char],
-    twitch: &[EmoteSpan],
+    platform: Platform,
+    native: &[EmoteSpan],
     twitch_by_name: bool,
     third: bool,
     assets: &Assets,
 ) -> Vec<Span> {
-    let mut spans: Vec<Span> = twitch
+    let mut spans: Vec<Span> = native
         .iter()
         .filter(|s| s.start < s.end && s.end <= chars.len())
-        .map(|s| Span { start: s.start, end: s.end, url: emote_url(&s.id) })
+        .map(|s| {
+            let url = if platform == Platform::Kick { kick_emote_url(&s.id) } else { emote_url(&s.id) };
+            Span { start: s.start, end: s.end, url }
+        })
         .collect();
     let mut i = 0;
     while i < chars.len() {
@@ -257,7 +283,7 @@ fn emote_spans(
             i += 1;
         }
         if spans.iter().any(|s| s.start < i && start < s.end) {
-            continue; // schon ein Twitch-Emote
+            continue; // schon ein Emote der Plattform
         }
         let word: String = chars[start..i].iter().collect();
         if let Some(url) = assets.emote_url_by_name(&word, twitch_by_name, third) {
@@ -306,6 +332,7 @@ mod tests {
 
     fn msg(text: &str, emotes: Vec<EmoteSpan>, from_twitch: bool) -> ChatMessage {
         ChatMessage {
+            platform: Platform::Twitch,
             id: String::new(),
             user_login: "x".into(),
             display_name: "X".into(),
