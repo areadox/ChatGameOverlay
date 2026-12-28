@@ -1052,7 +1052,7 @@ impl OverlayApp {
                     &mut self.cfg.server_password,
                     |e| {
                         e.password(true)
-                            .hint_text(l.t("Overlay-Passwort, falls gesetzt", "overlay password, if set"))
+                            .hint_text(l.t("WebSocket-Passwort, falls gesetzt", "WebSocket password, if set"))
                             .desired_width(200.0)
                     },
                     l,
@@ -1075,7 +1075,7 @@ impl OverlayApp {
                     let (text, detail) = match e {
                         SrvError::BadAddress => (l.t("Die Adresse ist ungültig.", "The address is invalid."), ""),
                         SrvError::PasswordMissing => (
-                            l.t("Der Server verlangt das Overlay-Passwort.", "The server requires the overlay password."),
+                            l.t("Der Server verlangt das WebSocket-Passwort.", "The server requires the WebSocket password."),
                             "",
                         ),
                         SrvError::PasswordWrong => {

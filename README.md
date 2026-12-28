@@ -81,7 +81,7 @@ Wer den eigenen Server [Simulat-Streamer](https://github.com/areadox/simulat-str
 
 1. In den Einstellungen unter **YouTube und Kick** den Haken **Chat vom Simulat-Streamer holen** setzen.
 2. **Adresse** des Servers eintragen, z. B. `192.168.0.49:8080` (ohne Angabe gilt Port 8080). Bei mehreren Benutzern auf dem Server gehört der Name dazu: `192.168.0.49:8080/u/name`.
-3. Falls auf dem Server ein Overlay-Passwort gesetzt ist, dieses eintragen und auf **Mit Server verbinden** klicken.
+3. Falls auf dem Server ein WebSocket-Passwort gesetzt ist, dieses eintragen und auf **Mit Server verbinden** klicken.
 
 Nachrichten von YouTube tragen ein rotes **▶**, die von Kick ein grünes **K**. Super Chats und Kick-Kanalpunkte erscheinen im farbigen Kasten. Beide Plattformen lassen sich einzeln abschalten. Schreiben geht aus dem Overlay weiterhin nur in den Twitch-Chat.
 
@@ -126,7 +126,7 @@ Dafür muss das Programm in seinem eigenen Ordner Schreibrechte haben. Beim Inst
 - Windows: `%APPDATA%\chat-game-overlay\data\app.ron`
 - Linux: `~/.local/share/chat-game-overlay/app.ron`
 
-Dort liegen auch die Twitch-Anmeldung (Zugangs-Token) und das Overlay-Passwort des Simulat-Streamers, beides unverschlüsselt. Wer sich bei Twitch abmeldet, entfernt das Token wieder.
+Dort liegen auch die Twitch-Anmeldung (Zugangs-Token) und das WebSocket-Passwort des Simulat-Streamers, beides unverschlüsselt. Wer sich bei Twitch abmeldet, entfernt das Token wieder.
 
 ## Selbst bauen
 
