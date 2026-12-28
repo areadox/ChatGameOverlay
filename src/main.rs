@@ -8,6 +8,7 @@ mod focus;
 mod i18n;
 mod images;
 mod irc;
+mod remote_settings;
 mod render;
 mod server;
 mod thirdparty;
@@ -160,6 +161,9 @@ struct OverlayApp {
     srv_rx: Receiver<SrvEvent>,
     srv_stop: Arc<AtomicBool>,
     srv_status: Option<SrvStatus>,
+    /// Einstellungen an den Server, zuletzt gemeldeter Stand (`None` = noch nicht bei dieser Verbindung)
+    srv_out: Sender<serde_json::Value>,
+    srv_settings: Option<serde_json::Value>,
 
     /// geladene Emote- und Abzeichen-Bilder
     images: images::Images,
@@ -235,6 +239,8 @@ impl OverlayApp {
             srv_rx: mpsc::channel().1,
             srv_stop: Default::default(),
             srv_status: None,
+            srv_out: mpsc::channel().0,
+            srv_settings: None,
             images: images::Images::new(cc.egui_ctx.clone()),
             assets: Default::default(),
             assets_gen: None,
@@ -303,6 +309,9 @@ impl OverlayApp {
         self.srv_stop.store(true, Ordering::Relaxed);
         let (tx, rx) = mpsc::channel();
         self.srv_rx = rx;
+        let (out_tx, out_rx) = mpsc::channel();
+        self.srv_out = out_tx;
+        self.srv_settings = None;
         self.srv_status = None;
         if !self.cfg.server_on || self.cfg.server_address.trim().is_empty() {
             return;
@@ -313,9 +322,31 @@ impl OverlayApp {
             self.cfg.server_address.clone(),
             self.cfg.server_password.clone(),
             tx,
+            out_rx,
             ctx.clone(),
             self.srv_stop.clone(),
         );
+    }
+
+    /// Einstellungen an den Simulat-Streamer melden, wenn sie sich geändert haben, oder als Antwort
+    /// auf eine Änderung von dort (Nummer und Fehler)
+    fn report_settings(&mut self, reply: Option<(u64, Option<String>)>) {
+        if !matches!(self.srv_status, Some(SrvStatus::Connected { .. })) {
+            return;
+        }
+        let groups = remote_settings::describe(&self.cfg);
+        if reply.is_none() && self.srv_settings.as_ref() == Some(&groups) {
+            return;
+        }
+        let mut v = serde_json::json!({ "aenderbar": true, "gruppen": groups });
+        self.srv_settings = Some(groups);
+        if let Some((nr, error)) = reply {
+            v["antwort"] = nr.into();
+            if let Some(e) = error {
+                v["fehler"] = e.into();
+            }
+        }
+        let _ = self.srv_out.send(v);
     }
 
     fn push_message(&mut self, m: ChatMessage) {
@@ -469,7 +500,19 @@ impl OverlayApp {
         }
         while let Ok(ev) = self.srv_rx.try_recv() {
             match ev {
-                SrvEvent::Status(s) => self.srv_status = Some(s),
+                SrvEvent::Status(s) => {
+                    self.srv_status = Some(s);
+                    self.srv_settings = None;
+                }
+                SrvEvent::Settings { nr, values } => {
+                    let channel = self.cfg.channel.clone();
+                    let error = remote_settings::apply(&mut self.cfg, &values).err();
+                    if self.cfg.channel != channel {
+                        self.connect(ctx, false);
+                        self.channel_input = self.cfg.channel.clone();
+                    }
+                    self.report_settings(Some((nr, error)));
+                }
                 SrvEvent::Message(m) => {
                     let show = match m.platform {
                         Platform::YouTube => self.cfg.show_youtube,
@@ -1508,6 +1551,7 @@ impl eframe::App for OverlayApp {
             ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, ViewportCommand::Close);
         }
         self.handle_events(&ctx);
+        self.report_settings(None);
         self.images.poll();
         // globale Abzeichen/Emotes einmal pro Anmeldung laden
         let gen_assets = self.auth.generation();

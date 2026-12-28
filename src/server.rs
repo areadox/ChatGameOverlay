@@ -2,7 +2,8 @@
 //!
 //! Der Server sammelt den Chat von YouTube und Kick, das Programm zeigt ihn
 //! zusammen mit dem Twitch-Chat an. Die Verbindung ist freiwillig: Twitch läuft
-//! immer direkt (siehe `irc`), auch wenn der Server aus ist.
+//! immer direkt (siehe `irc`), auch wenn der Server aus ist. Umgekehrt lassen sich die
+//! Einstellungen des Programms auf dem Server ändern (siehe `remote_settings`).
 //!
 //! Das Protokoll ist das von Streamer.bot: `Hello` mit optionaler
 //! Passwort-Abfrage, `Authenticate`, `Subscribe`, danach Ereignisse.
@@ -11,7 +12,7 @@ use std::io::ErrorKind;
 use std::net::{TcpStream, ToSocketAddrs};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::Sender;
+use std::sync::mpsc::{Receiver, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -62,12 +63,23 @@ pub enum SrvEvent {
     Message(ChatMessage),
     Delete(String),
     ClearUser(String),
+    /// Auf dem Server geänderte Einstellungen; `nr` gehört in die Antwort
+    Settings { nr: u64, values: serde_json::Map<String, Value> },
 }
 
 type Ws = WebSocket<MaybeTlsStream<TcpStream>>;
 
 /// Läuft im Hintergrund, bis `stop` gesetzt wird, und verbindet bei Abbruch neu.
-pub fn spawn(address: String, password: String, tx: Sender<SrvEvent>, ctx: Context, stop: Arc<AtomicBool>) {
+///
+/// `out`: Einstellungen, die zum Server sollen.
+pub fn spawn(
+    address: String,
+    password: String,
+    tx: Sender<SrvEvent>,
+    out: Receiver<Value>,
+    ctx: Context,
+    stop: Arc<AtomicBool>,
+) {
     thread::spawn(move || {
         let send = |ev: SrvEvent| {
             let _ = tx.send(ev);
@@ -81,7 +93,7 @@ pub fn spawn(address: String, password: String, tx: Sender<SrvEvent>, ctx: Conte
         send(SrvEvent::Status(SrvStatus::Connecting));
         while !stop.load(Ordering::Relaxed) {
             let started = Instant::now();
-            let Err(e) = session(&url, &password, &send, &stop) else { return };
+            let Err(e) = session(&url, &password, &send, &out, &stop) else { return };
             let give_up = e.is_final();
             send(SrvEvent::Status(SrvStatus::Failed(e)));
             if give_up {
@@ -205,7 +217,13 @@ fn wait_for(ws: &mut Ws, want: impl Fn(&Value) -> bool) -> Result<Value, SrvErro
 }
 
 /// Eine Verbindung vom Aufbau bis zum Ende. `Ok` = von uns beendet.
-fn session(url: &str, password: &str, send: &dyn Fn(SrvEvent), stop: &AtomicBool) -> Result<(), SrvError> {
+fn session(
+    url: &str,
+    password: &str,
+    send: &dyn Fn(SrvEvent),
+    out: &Receiver<Value>,
+    stop: &AtomicBool,
+) -> Result<(), SrvError> {
     let mut ws = open(url)?;
     let hello = wait_for(&mut ws, |v| v["request"] == "Hello" || v["status"] == "error")?;
     if hello["status"] == "error" {
@@ -244,6 +262,8 @@ fn session(url: &str, password: &str, send: &dyn Fn(SrvEvent), stop: &AtomicBool
     if r["status"] != "ok" {
         return Err(SrvError::Protocol(r["error"].as_str().unwrap_or("Subscribe").into()));
     }
+    // von einer früheren Verbindung übrig; nach `Connected` kommt der aktuelle Stand
+    while out.try_recv().is_ok() {}
     let name = hello["info"]["name"].as_str().unwrap_or("").to_string();
     send(SrvEvent::Status(SrvStatus::Connected { name }));
 
@@ -254,6 +274,12 @@ fn session(url: &str, password: &str, send: &dyn Fn(SrvEvent), stop: &AtomicBool
             let _ = ws.close(None);
             let _ = ws.flush();
             return Ok(());
+        }
+        while let Ok(mut v) = out.try_recv() {
+            // ältere Server antworten mit einem Fehler, das stört nicht
+            v["request"] = json!("ToolEinstellungen");
+            v["id"] = json!("einstellungen");
+            request(&mut ws, v)?;
         }
         match read(&mut ws)? {
             Read::Nothing if last.elapsed() > SILENCE => return Err(SrvError::Closed),
@@ -277,6 +303,10 @@ fn user_key(platform: Platform, id: &str) -> String {
 
 /// Ereignis vom Server übersetzen
 fn to_event(v: &Value) -> Option<SrvEvent> {
+    if v["event"]["source"] == "Tools" && v["event"]["type"] == "EinstellungenAendern" {
+        let d = &v["data"];
+        return Some(SrvEvent::Settings { nr: d["nr"].as_u64()?, values: d["werte"].as_object()?.clone() });
+    }
     let platform = match v["event"]["source"].as_str()? {
         "YouTube" => Platform::YouTube,
         "Kick" => Platform::Kick,
@@ -466,7 +496,8 @@ mod tests {
     fn run(address: String, password: &str) -> (mpsc::Receiver<SrvEvent>, Arc<AtomicBool>) {
         let (tx, rx) = mpsc::channel();
         let stop = Arc::new(AtomicBool::new(false));
-        spawn(address, password.into(), tx, Context::default(), stop.clone());
+        let (_, out) = mpsc::channel();
+        spawn(address, password.into(), tx, out, Context::default(), stop.clone());
         assert!(matches!(rx.recv_timeout(TIMEOUT), Ok(SrvEvent::Status(SrvStatus::Connecting))));
         (rx, stop)
     }

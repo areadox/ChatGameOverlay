@@ -83,6 +83,8 @@ If you run your own [Simulat-Streamer](https://github.com/areadox/simulat-stream
 2. Enter the server's **address**, e.g. `192.168.0.49:8080` (port 8080 is used if you leave it out). If the server has several users, add the name: `192.168.0.49:8080/u/name`.
 3. If the server has a WebSocket password, enter it and click **Connect to server**.
 
+You can also change the program's settings on the server, under **Services → ChatGameOverlay** (0.0.13 and later). The Twitch login and the server connection stay in the program.
+
 YouTube messages carry a red **▶**, Kick messages a green **K**. Super Chats and Kick channel points appear in the colored box. Each platform can be turned off separately. Writing from the overlay still goes to Twitch chat only.
 
 ### Copy and paste
